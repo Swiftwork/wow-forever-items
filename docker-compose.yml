@@ -1,7 +1,7 @@
 name: wow-forever-items
 
 networks:
-  proxy_public:
+  proxy:
     external: true
 
 services:
@@ -10,7 +10,7 @@ services:
     image: registry.trutoo.com/wow-forever-raid-items:latest
     restart: always
     networks:
-      - proxy_public
+      - proxy
     expose:
       - 3000
     # Healthcheck is in the Dockerfile (node fetch; the slim image has no wget).

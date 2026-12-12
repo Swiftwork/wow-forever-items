@@ -125,12 +125,12 @@ On the Unraid box, the stack folder needs only `docker-compose.yml` and a `.env`
 DATA_DIR=/mnt/user/appdata/wow-forever-items
 ```
 
-Then run `docker compose up -d`. The container joins the external `proxy_public` network, publishes no port (the
+Then run `docker compose up -d`. The container joins the external `proxy` network, publishes no port (the
 reverse proxy reaches it at `http://wow_forever_items_app:3000`), mounts `DATA_DIR` read-only at `/data` and has the
 Watchtower label.
 
 Locally, `docker compose up --build` also loads `docker-compose.override.yml`: it builds the image from this folder,
-skips the `proxy_public` network, publishes port 3000 and serves `./data/items.db`.
+skips the `proxy` network, publishes port 3000 and serves `./data/items.db`.
 
 #### CI
 

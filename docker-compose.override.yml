@@ -1,7 +1,7 @@
 # Local overrides — auto-merged by `docker compose up`.
 # - builds the image from this folder instead of pulling it from the registry
 # - publishes port 3000 (DATA_DIR defaults to ./data, so it serves the local data/items.db)
-# - leaves the external proxy_public network (it only exists on the server)
+# - leaves the external proxy network (it only exists on the server)
 # Hosted/unraid never loads this file: copy only docker-compose.yml and .env there.
 
 services:
