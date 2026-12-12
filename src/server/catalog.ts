@@ -1,0 +1,160 @@
+// Read-only access to the SQLite file built by `pnpm ingest`. The DB is reopened when the file
+// changes on disk, so dropping a fresh items.db next to a running container is enough.
+import 'server-only';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { env } from 'virtual:solid-env/server';
+import type { Catalog, ItemDetail, ItemSummary, Revision, SourceRow } from '../lib/types';
+
+const dbPath = () => path.resolve(env.DB_PATH);
+
+let cache: { mtime: number; db: DatabaseSync; catalog: Catalog } | null = null;
+
+function open(): { db: DatabaseSync; catalog: Catalog } {
+  const file = dbPath();
+  const mtime = fs.statSync(file).mtimeMs;
+  if (cache && cache.mtime === mtime) return cache;
+  cache?.db.close();
+  const db = new DatabaseSync(file, { readOnly: true });
+  cache = { mtime, db, catalog: loadCatalog(db) };
+  return cache;
+}
+
+type Rec = Record<string, unknown>;
+const csv = (s: unknown) => String(s ?? '').split(',').filter(Boolean);
+
+function toSummary(r: Rec, stats: Record<string, number>, effects: ItemSummary['effects'], sites: string[]): ItemSummary {
+  return {
+    id: Number(r.id),
+    name: String(r.name),
+    quality: Number(r.quality ?? 4),
+    ilvl: r.ilvl == null ? null : Number(r.ilvl),
+    reqLevel: r.req_level == null ? null : Number(r.req_level),
+    invType: Number(r.inv_type ?? 0),
+    slot: (r.slot as string) ?? null,
+    itemType: String(r.item_type ?? 'Other'),
+    armorType: (r.armor_type as string) ?? null,
+    weaponType: (r.weapon_type as string) ?? null,
+    bonding: r.bonding == null ? null : Number(r.bonding),
+    unique: !!r.unique_equipped,
+    classes: csv(r.usable_classes),
+    setId: r.item_set == null ? null : Number(r.item_set),
+    setName: (r.set_name as string) ?? null,
+    armor: r.armor == null ? null : Number(r.armor),
+    dps: r.dps == null ? null : Number(r.dps),
+    minDmg: r.min_dmg == null ? null : Number(r.min_dmg),
+    maxDmg: r.max_dmg == null ? null : Number(r.max_dmg),
+    speed: r.speed == null ? null : Number(r.speed),
+    icon: (r.icon as string) ?? null,
+    status: r.status === 'stats_hidden' ? 'stats_hidden' : 'stats_known',
+    confirmed: !!r.confirmed,
+    origin: (r.origin as ItemSummary['origin']) ?? 'new',
+    primaryStat: (r.primary_stat as string) ?? null,
+    raid: (r.raid as ItemSummary['raid']) ?? null,
+    boss: (r.boss as string) ?? null,
+    kind: String(r.kind ?? 'unsourced'),
+    hasUse: !!r.has_use,
+    hasProc: !!r.has_proc,
+    hasEquip: !!r.has_equip,
+    creature: csv(r.creature_bonus),
+    conditional: !!r.conditional,
+    revisionCount: Number(r.revision_count ?? 0),
+    lastChanged: (r.last_changed as string) ?? null,
+    firstSeenBuild: (r.first_seen_build as string) ?? null,
+    description: (r.description as string) ?? null,
+    stats,
+    effects,
+    sites,
+  };
+}
+
+function loadCatalog(db: DatabaseSync): Catalog {
+  const stats = new Map<number, Record<string, number>>();
+  for (const r of db.prepare('SELECT item_id, stat, value FROM item_stats').all() as Rec[]) {
+    const m = stats.get(Number(r.item_id)) ?? {};
+    m[String(r.stat)] = Number(r.value);
+    stats.set(Number(r.item_id), m);
+  }
+  const effects = new Map<number, ItemSummary['effects']>();
+  for (const r of db.prepare('SELECT item_id, trigger, text FROM item_effects ORDER BY item_id, ord').all() as Rec[]) {
+    const list = effects.get(Number(r.item_id)) ?? [];
+    list.push({ trigger: String(r.trigger), text: String(r.text) });
+    effects.set(Number(r.item_id), list);
+  }
+  const sites = new Map<number, Set<string>>();
+  for (const r of db.prepare('SELECT item_id, site FROM item_sources').all() as Rec[]) {
+    const s = sites.get(Number(r.item_id)) ?? new Set();
+    s.add(String(r.site));
+    sites.set(Number(r.item_id), s);
+  }
+  const items = (db.prepare('SELECT * FROM items').all() as Rec[]).map((r) =>
+    toSummary(r, stats.get(Number(r.id)) ?? {}, effects.get(Number(r.id)) ?? [], [...(sites.get(Number(r.id)) ?? [])]),
+  );
+  const meta: Record<string, string> = {};
+  for (const r of db.prepare('SELECT key, value FROM meta').all() as Rec[]) meta[String(r.key)] = String(r.value);
+  return {
+    items,
+    facets: {
+      raids: (db.prepare('SELECT key, name, ord FROM raids ORDER BY ord').all() as Rec[]).map((r) => ({
+        key: r.key as Catalog['facets']['raids'][number]['key'], name: String(r.name), order: Number(r.ord),
+      })),
+      bosses: (db.prepare('SELECT key, raid, name, ord FROM bosses ORDER BY raid, ord').all() as Rec[]).map((r) => ({
+        key: String(r.key), raid: r.raid as Catalog['facets']['raids'][number]['key'], name: String(r.name), order: Number(r.ord),
+      })),
+      stats: (db.prepare('SELECT * FROM stat_defs ORDER BY ord').all() as Rec[]).map((r) => ({
+        key: String(r.key), id: Number(r.id), label: String(r.label), short: String(r.short), group: String(r.grp), unit: (r.unit as string) ?? null,
+      })),
+      meta,
+    },
+  };
+}
+
+export function getCatalog(): Catalog {
+  return open().catalog;
+}
+
+export function getItemDetail(id: number): ItemDetail | null {
+  const { db, catalog } = open();
+  const item = catalog.items.find((i) => i.id === id);
+  if (!item) return null;
+  const revisions: Revision[] = (db.prepare('SELECT * FROM item_revisions WHERE item_id = ? ORDER BY seq').all(id) as Rec[]).map((r) => ({
+    seq: Number(r.seq),
+    origin: r.origin as Revision['origin'],
+    build: String(r.build ?? ''),
+    pushId: r.push_id == null ? null : Number(r.push_id),
+    observedAt: (r.observed_at as string) ?? null,
+    label: String(r.label),
+    state: r.state_json ? JSON.parse(String(r.state_json)) : null,
+    changes: JSON.parse(String(r.changes_json ?? '[]')),
+  }));
+  const sources = db.prepare('SELECT site, raid, boss, kind, status, url, note, name FROM item_sources WHERE item_id = ?').all(id) as unknown as SourceRow[];
+  const conflicts = db.prepare('SELECT field, detail FROM conflicts WHERE item_id = ?').all(id) as unknown as ItemDetail['conflicts'];
+  const effects = db.prepare('SELECT trigger, text, spell_id AS spellId, source FROM item_effects WHERE item_id = ? ORDER BY ord').all(id) as unknown as ItemDetail['effects'];
+  const raw = db.prepare('SELECT tooltip_json FROM items WHERE id = ?').get(id) as Rec | undefined;
+  let set: ItemDetail['set'] = null;
+  if (item.setId) {
+    const s = db.prepare('SELECT * FROM item_sets WHERE id = ?').get(item.setId) as Rec | undefined;
+    if (s) {
+      const ids = JSON.parse(String(s.items_json)) as number[];
+      set = {
+        id: item.setId,
+        name: String(s.name),
+        items: ids.map((sid) => {
+          const it = catalog.items.find((x) => x.id === sid);
+          return { id: sid, name: it?.name ?? `Item ${sid}`, quality: it?.quality ?? 4, inRaid: !!it };
+        }),
+        bonuses: (JSON.parse(String(s.bonuses_json)) as { threshold: number; text: string }[]).map((b) => ({ threshold: b.threshold, text: b.text })),
+      };
+    }
+  }
+  return {
+    item,
+    revisions,
+    sources,
+    conflicts,
+    set,
+    tooltipLines: raw?.tooltip_json ? (JSON.parse(String(raw.tooltip_json)).lines as string[]) : null,
+    effects,
+  };
+}

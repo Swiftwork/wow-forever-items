@@ -1,0 +1,25 @@
+name: wow-forever-items
+
+networks:
+  proxy_public:
+    external: true
+
+services:
+  wow_forever_items_app:
+    container_name: wow_forever_items_app
+    image: registry.trutoo.com/wow-forever-raid-items:latest
+    restart: always
+    networks:
+      - proxy_public
+    expose:
+      - 3000
+    # Healthcheck is in the Dockerfile (node fetch; the slim image has no wget).
+    environment:
+      DB_PATH: /data/items.db
+    volumes:
+      # DATA_DIR (in .env on the server) holds items.db and backups/, written by `pnpm update-db` from Windows.
+      # Unset, it falls back to ./data, the folder `pnpm ingest` writes locally.
+      # Read-only: the app reopens the DB when the file changes, so data updates need no restart.
+      - ${DATA_DIR:-./data}:/data:ro
+    labels:
+      - com.centurylinklabs.watchtower.enable=true

@@ -1,0 +1,30 @@
+.git
+.github
+.vscode
+.idea
+.claude
+node_modules
+dist
+coverage
+
+# datamine caches + built db: mounted at runtime, never baked in
+data
+
+# Env files — never bake secrets into images
+.env
+.env.local
+.env.*.local
+
+# Windows-only data pipeline and tests, not needed in the image
+datamine
+ingest
+scripts
+**/*.test.ts
+**/*.test.tsx
+
+# Misc
+*.log
+.DS_Store
+README.md
+AGENTS.md
+docker-compose*.yml
