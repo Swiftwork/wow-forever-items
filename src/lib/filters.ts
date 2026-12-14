@@ -341,7 +341,8 @@ export function groupItems(items: ItemSummary[], f: Filters, facets: Facets): Gr
         children: rest.length && rest[0] ? level(b.items, rest, `${prefix}${b.info.key}/`) : [],
       }));
   };
-  const keys = [f.g1, f.g2].filter(Boolean) as GroupKey[];
+  // A second level only under a first one, and never the same key twice (old URLs can carry either).
+  const keys = (f.g1 ? [f.g1, f.g2 !== f.g1 ? f.g2 : ''] : []).filter(Boolean) as GroupKey[];
   return level(sorted, keys, '');
 }
 

@@ -85,7 +85,13 @@ export default function Browser() {
             </span>
             <label>
               Group by
-              <select value={filters().g1} onChange={(e) => change({ g1: e.currentTarget.value as GroupKey })}>
+              <select value={filters().g1} onChange={(e) => {
+                  const g1 = e.currentTarget.value as GroupKey;
+                  // "then" is hidden under None and cannot repeat the first level: clear it in both cases.
+                  const g2 = !g1 || g1 === filters().g2 ? '' : filters().g2;
+                  change({ g1, g2 });
+                }}
+              >
                 <For each={GROUPS}>{(g) => <option value={g.key}>{g.label}</option>}</For>
               </select>
             </label>

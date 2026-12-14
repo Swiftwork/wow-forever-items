@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from '../datamine/lib/paths.ts';
+import { replaceFile } from './replace.ts';
 
 const args = process.argv.slice(2);
 const force = args.includes('--force');
@@ -121,15 +122,7 @@ if (fs.existsSync(target)) {
   console.log(`Backed up the previous database to ${backup}${removed ? ` (removed ${removed} backup(s) older than ${days} days)` : ''}.`);
 }
 
-try {
-  fs.renameSync(tmp, target);
-} catch (e) {
-  // Some SMB servers refuse to replace a file another client has open: fall back to overwrite.
-  const code = (e as NodeJS.ErrnoException).code;
-  if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EEXIST') throw e;
-  fs.copyFileSync(tmp, target);
-  fs.rmSync(tmp, { force: true });
-}
+replaceFile(tmp, target);
 console.log(
   `Synced ${info.items} items to ${target} (client ${info.meta.forever_build}, hotfixes ${info.meta.hotfix_snapshot?.slice(0, 10)}, built ${info.meta.built_at}).`,
 );

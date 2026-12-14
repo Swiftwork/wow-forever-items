@@ -118,7 +118,7 @@ export default function FilterPanel(props: PanelProps) {
 
   const ilvlRange = () => {
     const ls = props.items.map((i) => i.ilvl ?? 0).filter(Boolean);
-    return [Math.min(...ls), Math.max(...ls)];
+    return ls.length ? [String(Math.min(...ls)), String(Math.max(...ls))] : ['min', 'max'];
   };
 
   return (

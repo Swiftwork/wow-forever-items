@@ -28,19 +28,24 @@ if (cacheAgeH > 24) {
   console.warn(`! The game's hotfix cache is ${Math.round(cacheAgeH / 24)} day(s) old. Log in to WoW Forever first to pick up new hotfixes.`);
 }
 
-// One run at a time (a scheduled task and a manual run would fight over data/).
+// One run at a time (a scheduled task and a manual run would fight over data/). A lock left by a
+// crashed run is stale once its pid is gone or it is older than any real run, since Windows reuses
+// pids and another program may now hold the old one.
 const lock = path.join(DATA, 'update.lock');
+const LOCK_MAX_AGE_H = 6;
 fs.mkdirSync(DATA, { recursive: true });
 try {
   fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
 } catch {
   const pid = Number(fs.readFileSync(lock, 'utf8'));
+  const ageH = (Date.now() - fs.statSync(lock).mtimeMs) / 3.6e6;
   let alive = false;
   try {
     process.kill(pid, 0);
     alive = true;
   } catch {}
-  if (alive) fail(`Another update is running (pid ${pid}).`);
+  if (alive && ageH < LOCK_MAX_AGE_H) fail(`Another update is running (pid ${pid}). If it is not, delete ${lock}.`);
+  if (alive) console.warn(`! Ignoring a ${Math.round(ageH)}h-old lock from pid ${pid}; it is from a run that did not finish.`);
   fs.writeFileSync(lock, String(process.pid));
 }
 process.on('exit', () => fs.rmSync(lock, { force: true }));

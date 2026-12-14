@@ -1,5 +1,6 @@
-// Read-only access to the SQLite file built by `pnpm ingest`. The DB is reopened when the file
-// changes on disk, so dropping a fresh items.db next to a running container is enough.
+// Read-only access to the SQLite file built by `pnpm ingest`. The catalog is reloaded when the file
+// changes on disk, so dropping a fresh items.db next to a running container is enough. The file is
+// only open while a query runs, so ingest/sync can always rename a new one over it.
 import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,21 +9,50 @@ import { env } from 'virtual:solid-env/server';
 import { fieldLabel } from '../lib/format';
 import type { Catalog, FieldChange, ItemDetail, ItemSummary, RecentChange, Revision, SourceRow, StatDef } from '../lib/types';
 
-/** Items whose latest change is this many days before the data build get the "recently changed" dot. */
+/** Items whose latest change is within this many days of today get the "recently changed" dot. */
 export const RECENT_DAYS = 7;
 
 const dbPath = () => path.resolve(env.DB_PATH);
+const today = () => Math.floor(Date.now() / 864e5);
 
-let cache: { mtime: number; db: DatabaseSync; catalog: Catalog } | null = null;
+let cache: { mtime: number; day: number; catalog: Catalog } | null = null;
+/** mtime of a file that failed to load, so it is not retried on every request. */
+let failedMtime: number | null = null;
 
-function open(): { db: DatabaseSync; catalog: Catalog } {
-  const file = dbPath();
-  const mtime = fs.statSync(file).mtimeMs;
-  if (cache && cache.mtime === mtime) return cache;
-  cache?.db.close();
-  const db = new DatabaseSync(file, { readOnly: true });
-  cache = { mtime, db, catalog: loadCatalog(db) };
-  return cache;
+function withDb<T>(fn: (db: DatabaseSync) => T): T {
+  const db = new DatabaseSync(dbPath(), { readOnly: true });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+function open(): Catalog {
+  let mtime: number;
+  try {
+    mtime = fs.statSync(dbPath()).mtimeMs;
+  } catch (e) {
+    // The file is briefly missing while a sync swaps it in: keep serving what is loaded.
+    if (cache) return cache.catalog;
+    throw e;
+  }
+  const day = today();
+  // Same file on the same day: nothing to do. A new day only moves the "recently changed" window.
+  if (cache && cache.mtime === mtime && cache.day === day) return cache.catalog;
+  if (cache && mtime === failedMtime && cache.day === day) return cache.catalog;
+  try {
+    const catalog = withDb(loadCatalog);
+    cache = { mtime, day, catalog };
+    failedMtime = null;
+  } catch (e) {
+    if (!cache) throw e;
+    // A bad file leaves the last good catalog serving until a newer file arrives.
+    failedMtime = mtime;
+    cache = { ...cache, day };
+    console.error(`Could not load ${dbPath()}; still serving the previous data.`, e);
+  }
+  return cache.catalog;
 }
 
 type Rec = Record<string, unknown>;
@@ -98,7 +128,7 @@ function loadCatalog(db: DatabaseSync): Catalog {
   const statDefs = (db.prepare('SELECT * FROM stat_defs ORDER BY ord').all() as Rec[]).map((r) => ({
     key: String(r.key), id: Number(r.id), label: String(r.label), short: String(r.short), group: String(r.grp), unit: (r.unit as string) ?? null,
   }));
-  const recent = recentChanges(db, meta.built_at, statDefs);
+  const recent = recentChanges(db, new Date().toISOString(), statDefs);
   const items = (db.prepare('SELECT * FROM items').all() as Rec[]).map((r) =>
     toSummary(r, stats.get(Number(r.id)) ?? {}, effects.get(Number(r.id)) ?? [], [...(sites.get(Number(r.id)) ?? [])], recent.get(Number(r.id)) ?? null),
   );
@@ -119,11 +149,13 @@ function loadCatalog(db: DatabaseSync): Catalog {
 
 /**
  * Each item's latest event (values changed, stats revealed, or first seen), kept only when it is within
- * RECENT_DAYS of the data build. Measured from the build, not the clock, so server and client agree.
+ * RECENT_DAYS of `asOf`. The server passes its clock (refreshed daily), not meta.built_at: sync skips
+ * unchanged rebuilds, so built_at on the server can be weeks old while the data is current.
+ * The result ships with the catalog, so the client never recomputes it.
  */
-export function recentChanges(db: DatabaseSync, builtAt: string | undefined, defs: StatDef[]): Map<number, RecentChange> {
+export function recentChanges(db: DatabaseSync, asOf: string | undefined, defs: StatDef[]): Map<number, RecentChange> {
   const out = new Map<number, RecentChange>();
-  const ref = builtAt ? Date.parse(builtAt) : NaN;
+  const ref = asOf ? Date.parse(asOf) : NaN;
   if (Number.isNaN(ref)) return out;
   const since = ref - RECENT_DAYS * 864e5;
   const rows = db.prepare('SELECT item_id, seq, observed_at, state_json IS NOT NULL AS has_state, changes_json FROM item_revisions ORDER BY item_id, seq').all() as Rec[];
@@ -153,11 +185,15 @@ export function recentChanges(db: DatabaseSync, builtAt: string | undefined, def
 }
 
 export function getCatalog(): Catalog {
-  return open().catalog;
+  return open();
 }
 
 export function getItemDetail(id: number): ItemDetail | null {
-  const { db, catalog } = open();
+  const catalog = open();
+  return withDb((db) => itemDetail(db, catalog, id));
+}
+
+function itemDetail(db: DatabaseSync, catalog: Catalog, id: number): ItemDetail | null {
   const item = catalog.items.find((i) => i.id === id);
   if (!item) return null;
   const revisions: Revision[] = (db.prepare('SELECT * FROM item_revisions WHERE item_id = ? ORDER BY seq').all(id) as Rec[]).map((r) => ({

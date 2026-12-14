@@ -38,7 +38,7 @@ export interface ItemSummary {
   conditional: boolean;
   revisionCount: number;
   lastChanged: string | null;
-  /** Latest change if it falls within RECENT_DAYS of the data build, else null. */
+  /** Latest change if it falls within RECENT_DAYS of the day the server loaded the catalog, else null. */
   recent: RecentChange | null;
   firstSeenBuild: string | null;
   description: string | null;

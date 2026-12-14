@@ -17,10 +17,10 @@ function db(rows: [id: number, seq: number, at: string, state: boolean, changes:
 }
 
 describe('recentChanges', () => {
-  const built = '2026-12-14T07:00:00Z';
+  const asOf = '2026-12-14T07:00:00Z';
   const r = recentChanges(
     db([
-      [1, 0, '2026-10-13T21:18:10', true, []], // old item, changed 2 days before the build
+      [1, 0, '2026-10-13T21:18:10', true, []], // old item, changed 2 days before asOf
       [1, 1, '2026-12-12T09:00:00', true, ['stat.defense', 'ilvl']],
       [2, 0, '2026-10-13T21:18:10', false, []], // stats revealed 3 days before
       [2, 1, '2026-12-11T07:20:17', true, []],
@@ -30,7 +30,7 @@ describe('recentChanges', () => {
       [4, 0, '2026-12-13T21:11:43', false, []], // new item, still hidden
       [5, 0, '2026-12-01T00:00:00', true, []], // added 13 days before: not recent
     ]),
-    built,
+    asOf,
     defs,
   );
 
@@ -46,7 +46,7 @@ describe('recentChanges', () => {
   });
 
   it('formats days ago', () => {
-    const now = Date.parse(built);
+    const now = Date.parse(asOf);
     expect(daysAgo('2026-12-14T01:00:00', now)).toBe('today');
     expect(daysAgo('2026-12-13T01:00:00', now)).toBe('yesterday');
     expect(daysAgo('2026-12-11T07:20:17', now)).toBe('3 days ago');

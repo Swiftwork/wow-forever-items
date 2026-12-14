@@ -41,7 +41,9 @@ export function computeUniverse(claims: Claim[], sparse: Map<number, Row>, searc
     const ilvl = Number(r.ItemLevel);
     const req = Number(r.RequiredLevel);
     const cls = Number(item.get(id)?.ClassID ?? -1);
-    const bop = Number(r.Bonding) === 1;
+    // ItemSearchName has no Bonding column: for items whose ItemSparse row is still hidden, binding is
+    // unknown, so it must not rule them out (the other checks still apply).
+    const bop = r.Bonding == null || r.Bonding === '' ? true : Number(r.Bonding) === 1;
     const rep = Number(r.MinFactionID) > 0;
     if (quality >= 4 && ilvl >= RAID_ILVL && req >= 60 && (cls === 2 || cls === 4) && bop && !rep && !NOT_RAID.test(r.Display_lang ?? '')) {
       unsourced.add(id);

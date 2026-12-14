@@ -25,11 +25,15 @@ export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** GET with an on-disk cache (data/web/<site>/<key>), refreshed after maxAgeHours. */
+/**
+ * GET with an on-disk cache (data/web/<site>/<key>), refreshed after maxAgeHours.
+ * maxAgeHours = Infinity means cache only: a missing entry throws instead of fetching.
+ */
 export async function cachedGet(site: string, key: string, url: string, maxAgeHours = 12): Promise<string> {
   const file = path.join(WEB_CACHE, site, key.replace(/[^a-z0-9._-]+/gi, '_'));
   const st = await fs.stat(file).catch(() => null);
   if (st && Date.now() - st.mtimeMs < maxAgeHours * 3600_000) return fs.readFile(file, 'utf8');
+  if (maxAgeHours === Infinity) throw new Error(`${url}: not cached (offline)`);
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/json' } });
     if (res.ok) {

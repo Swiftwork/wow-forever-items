@@ -99,7 +99,13 @@ function Table(props: { items: ItemSummary[] } & Omit<ResultsProps, 'groups'>) {
             <Th sort={props.filters.sort} label={props.facets.stats.find((d) => d.key === statSort())?.short ?? ''} class="num" />
           </Show>
           <th>Stats</th>
-          <Th sort="armor" label="Armor / DPS" class="num" />
+          {/* The cell shows DPS for weapons and armor otherwise, so each half of the header sorts by its own value. */}
+          <th class={['num', { sorted: props.filters.sort === 'armor' || props.filters.sort === 'dps' }]}>
+            <span onClick={() => props.onSort('armor')}>Armor</span>
+            {' / '}
+            <span onClick={() => props.onSort('dps')}>DPS</span>
+            <Show when={props.filters.sort === 'armor' || props.filters.sort === 'dps'}>{props.filters.dir === 'asc' ? ' ▲' : ' ▼'}</Show>
+          </th>
           <Th sort="revisions" label="Notes" />
         </tr>
       </thead>

@@ -15,6 +15,7 @@ import { classKey, usableClasses } from './classes.ts';
 import { loadCurrent } from './current.ts';
 import { budgetTables, builds, byId, effectIndex, hotfixSnapshots, tableAt } from './data.ts';
 import { RAID_QUESTS } from './quests.ts';
+import { replaceFile } from './replace.ts';
 import { collapse, wagoPushes, wagoRowToRow, type RevisionEvent } from './revisions.ts';
 import { scrapeAll } from './scrape.ts';
 import type { Claim, RaidKey, SourceKind } from './sources/common.ts';
@@ -59,7 +60,7 @@ const clSpellFx = effectsBySpell(cl.spellEffect);
 
 // Wowhead tooltips (cached)
 const wh = new Map<number, WowheadTooltip>();
-for (const id of ids) wh.set(id, await wowheadTooltip(id, args.has('--offline') ? 1e9 : 72));
+for (const id of ids) wh.set(id, await wowheadTooltip(id, args.has('--offline') ? Infinity : 72));
 log(`wowhead tooltips: ${[...wh.values()].filter((t) => !t.missing).length}/${ids.length}`);
 
 // ---------- per-build history (shipped data) ----------
@@ -71,12 +72,23 @@ const budgetAt = async (build: string) => {
 const buildNum = (v: string) => Number(v.split('.').pop());
 const nearestBuild = (n: number) => [...forever].reverse().find((b) => buildNum(b.version) <= n)?.version ?? forever[0].version;
 
+/** Item rows and on-use/proc effects as shipped in one build, for states that only carry an ItemSparse row. */
+const shipped = new Map<string, { item: Map<number, Row>; fx: ReturnType<typeof effectIndex> }>();
+const shippedAt = async (build: string) => {
+  if (!shipped.has(build)) {
+    shipped.set(build, {
+      item: byId(await getTable('Item', build)),
+      fx: effectIndex(byId(await getTable('ItemXItemEffect', build)), byId(await getTable('ItemEffect', build))),
+    });
+  }
+  return shipped.get(build)!;
+};
+
 const events = new Map<number, RevisionEvent[]>(ids.map((id) => [id, []]));
 const firstSeen = new Map<number, string>();
 for (const b of forever) {
   const sparse = byId(await getTable('ItemSparse', b.version));
-  const item = byId(await getTable('Item', b.version));
-  const fx = effectIndex(byId(await getTable('ItemXItemEffect', b.version)), byId(await getTable('ItemEffect', b.version)));
+  const { item, fx } = await shippedAt(b.version);
   const budget = await budgetAt(b.version);
   for (const id of ids) {
     const s = sparse.get(id);
@@ -128,10 +140,13 @@ for (const id of ids) {
     } catch {
       continue;
     }
+    // Only the ItemSparse row is in the log: pair it with the Item row and effects of the build it was
+    // pushed against, not today's, so later effect changes are not credited to this hotfix.
+    const at = await shippedAt(known);
     events.get(id)!.push({
       origin: 'hotfix', build: version, pushId: h.push_id, at: h.created_at.replace(' ', 'T'),
       label: `Hotfix ${h.push_id} (build ${h.build})`,
-      state: foreverState(row, cur.t.Item.get(id), curEffects.get(id) ?? [], await budgetAt(known)),
+      state: foreverState(row, at.item.get(id) ?? cur.t.Item.get(id), at.fx.get(id) ?? [], await budgetAt(known)),
     });
   }
 }
@@ -354,15 +369,8 @@ meta.run('builds_scanned', String(forever.length));
 meta.run('sources', JSON.stringify([...new Set(claims.map((c) => c.site))]));
 d.exec('COMMIT');
 d.close();
-try {
-  fs.renameSync(db.tmp, DB_FILE);
-} catch (e) {
-  // Windows refuses to rename over a file a running dev server has open; overwrite it instead
-  // (the app notices the new mtime and reopens).
-  if ((e as NodeJS.ErrnoException).code !== 'EPERM' && (e as NodeJS.ErrnoException).code !== 'EBUSY') throw e;
-  fs.copyFileSync(db.tmp, DB_FILE);
-  fs.rmSync(db.tmp);
-}
+// The app notices the new mtime and reloads.
+replaceFile(db.tmp, DB_FILE);
 
 log(`items: ${ids.length} (stats known ${report.known}, hidden ${report.hidden}); with revisions ${report.withRevisions}`);
 log(`wowhead mismatches: ${report.mismatches.length}`);

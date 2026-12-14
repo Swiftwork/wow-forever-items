@@ -75,4 +75,12 @@ describe('grouping', () => {
     const groups = groupItems(items, f({ g1: 'armor', g2: '' }), facets);
     expect(groups.map((g) => g.label)).toEqual(['Plate', 'Leather', 'Cloth', 'Miscellaneous']);
   });
+
+  it('ignores the second level under None and never repeats a level', () => {
+    const none = groupItems(items, f({ g1: '', g2: 'boss' }), facets);
+    expect(none).toHaveLength(1);
+    expect(none[0].items).toHaveLength(items.length);
+    const twice = groupItems(items, f({ g1: 'raid', g2: 'raid' }), facets);
+    expect(twice.every((g) => g.children.length === 0)).toBe(true);
+  });
 });
