@@ -7,7 +7,7 @@ const item = (p: Partial<ItemSummary>): ItemSummary => ({
   weaponType: null, bonding: 1, unique: false, classes: [], setId: null, setName: null, armor: 100, dps: null, minDmg: null,
   maxDmg: null, speed: null, icon: null, status: 'stats_known', confirmed: true, origin: 'new', primaryStat: null, raid: 'hyjal',
   boss: 'bandalar', kind: 'boss', hasUse: false, hasProc: false, hasEquip: false, creature: [], conditional: false,
-  revisionCount: 0, lastChanged: null, firstSeenBuild: null, description: null, stats: {}, effects: [], sites: [], ...p,
+  revisionCount: 0, lastChanged: null, recent: null, firstSeenBuild: null, description: null, stats: {}, effects: [], sites: [], ...p,
 });
 
 const facets: Facets = {

@@ -1,5 +1,6 @@
 // One command for the whole refresh: datamine → scrape → hotfix history → build items.db → sync to the share.
-//   pnpm update-db [--no-sync] [--skip-scrape] [--skip-history] [--force-sync]
+//   pnpm update-db [--local] [--no-sync] [--skip-scrape] [--skip-history] [--force-sync]
+//   --local  no network: read the game client's hotfix cache and rebuild from cached web/wago data (the daily task)
 // Each step must succeed before the next one runs, so a failed run never touches the server's database.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,6 +9,7 @@ import { DATA, DBCACHE_FILE, ROOT } from '../datamine/lib/paths.ts';
 
 const args = new Set(process.argv.slice(2));
 const sync = !args.has('--no-sync');
+const local = args.has('--local');
 const syncDir = process.env.SYNC_DIR;
 
 const fail = (msg: string): never => {
@@ -45,10 +47,12 @@ process.on('exit', () => fs.rmSync(lock, { force: true }));
 
 // ---- steps ----
 const steps: { name: string; script: string; args?: string[]; skip?: boolean }[] = [
-  { name: 'Datamine (client builds + local hotfix cache)', script: 'datamine/extract.ts' },
-  { name: 'Scrape loot lists', script: 'ingest/scrape.ts', skip: args.has('--skip-scrape') },
-  { name: 'Hotfix history from wago.tools', script: 'ingest/history.ts', skip: args.has('--skip-history') },
-  { name: 'Build items.db', script: 'ingest/build.ts' },
+  local
+    ? { name: 'Datamine (local hotfix cache)', script: 'datamine/extract.ts', args: ['--local'] }
+    : { name: 'Datamine (client builds + local hotfix cache)', script: 'datamine/extract.ts' },
+  { name: 'Scrape loot lists', script: 'ingest/scrape.ts', skip: local || args.has('--skip-scrape') },
+  { name: 'Hotfix history from wago.tools', script: 'ingest/history.ts', skip: local || args.has('--skip-history') },
+  { name: 'Build items.db', script: 'ingest/build.ts', args: local ? ['--offline'] : [] },
   { name: `Sync to ${syncDir}`, script: 'ingest/sync.ts', args: [syncDir ?? '', ...(args.has('--force-sync') ? ['--force'] : [])], skip: !sync },
 ];
 

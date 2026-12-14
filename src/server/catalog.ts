@@ -5,7 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { env } from 'virtual:solid-env/server';
-import type { Catalog, ItemDetail, ItemSummary, Revision, SourceRow } from '../lib/types';
+import { fieldLabel } from '../lib/format';
+import type { Catalog, FieldChange, ItemDetail, ItemSummary, RecentChange, Revision, SourceRow, StatDef } from '../lib/types';
+
+/** Items whose latest change is this many days before the data build get the "recently changed" dot. */
+export const RECENT_DAYS = 7;
 
 const dbPath = () => path.resolve(env.DB_PATH);
 
@@ -24,7 +28,7 @@ function open(): { db: DatabaseSync; catalog: Catalog } {
 type Rec = Record<string, unknown>;
 const csv = (s: unknown) => String(s ?? '').split(',').filter(Boolean);
 
-function toSummary(r: Rec, stats: Record<string, number>, effects: ItemSummary['effects'], sites: string[]): ItemSummary {
+function toSummary(r: Rec, stats: Record<string, number>, effects: ItemSummary['effects'], sites: string[], recent: RecentChange | null): ItemSummary {
   return {
     id: Number(r.id),
     name: String(r.name),
@@ -61,6 +65,7 @@ function toSummary(r: Rec, stats: Record<string, number>, effects: ItemSummary['
     conditional: !!r.conditional,
     revisionCount: Number(r.revision_count ?? 0),
     lastChanged: (r.last_changed as string) ?? null,
+    recent,
     firstSeenBuild: (r.first_seen_build as string) ?? null,
     description: (r.description as string) ?? null,
     stats,
@@ -88,11 +93,15 @@ function loadCatalog(db: DatabaseSync): Catalog {
     s.add(String(r.site));
     sites.set(Number(r.item_id), s);
   }
-  const items = (db.prepare('SELECT * FROM items').all() as Rec[]).map((r) =>
-    toSummary(r, stats.get(Number(r.id)) ?? {}, effects.get(Number(r.id)) ?? [], [...(sites.get(Number(r.id)) ?? [])]),
-  );
   const meta: Record<string, string> = {};
   for (const r of db.prepare('SELECT key, value FROM meta').all() as Rec[]) meta[String(r.key)] = String(r.value);
+  const statDefs = (db.prepare('SELECT * FROM stat_defs ORDER BY ord').all() as Rec[]).map((r) => ({
+    key: String(r.key), id: Number(r.id), label: String(r.label), short: String(r.short), group: String(r.grp), unit: (r.unit as string) ?? null,
+  }));
+  const recent = recentChanges(db, meta.built_at, statDefs);
+  const items = (db.prepare('SELECT * FROM items').all() as Rec[]).map((r) =>
+    toSummary(r, stats.get(Number(r.id)) ?? {}, effects.get(Number(r.id)) ?? [], [...(sites.get(Number(r.id)) ?? [])], recent.get(Number(r.id)) ?? null),
+  );
   return {
     items,
     facets: {
@@ -102,12 +111,45 @@ function loadCatalog(db: DatabaseSync): Catalog {
       bosses: (db.prepare('SELECT key, raid, name, ord FROM bosses ORDER BY raid, ord').all() as Rec[]).map((r) => ({
         key: String(r.key), raid: r.raid as Catalog['facets']['raids'][number]['key'], name: String(r.name), order: Number(r.ord),
       })),
-      stats: (db.prepare('SELECT * FROM stat_defs ORDER BY ord').all() as Rec[]).map((r) => ({
-        key: String(r.key), id: Number(r.id), label: String(r.label), short: String(r.short), group: String(r.grp), unit: (r.unit as string) ?? null,
-      })),
+      stats: statDefs,
       meta,
     },
   };
+}
+
+/**
+ * Each item's latest event (values changed, stats revealed, or first seen), kept only when it is within
+ * RECENT_DAYS of the data build. Measured from the build, not the clock, so server and client agree.
+ */
+export function recentChanges(db: DatabaseSync, builtAt: string | undefined, defs: StatDef[]): Map<number, RecentChange> {
+  const out = new Map<number, RecentChange>();
+  const ref = builtAt ? Date.parse(builtAt) : NaN;
+  if (Number.isNaN(ref)) return out;
+  const since = ref - RECENT_DAYS * 864e5;
+  const rows = db.prepare('SELECT item_id, seq, observed_at, state_json IS NOT NULL AS has_state, changes_json FROM item_revisions ORDER BY item_id, seq').all() as Rec[];
+  let prevId = -1;
+  let prevState = false;
+  for (const r of rows) {
+    const id = Number(r.item_id);
+    const first = id !== prevId;
+    const hasState = !!r.has_state;
+    const changes = JSON.parse(String(r.changes_json ?? '[]')) as FieldChange[];
+    let ev: Omit<RecentChange, 'at'> | null = null;
+    if (first) ev = { kind: 'added', text: hasState ? 'New in the client' : 'New in the client (stats hidden)' };
+    else if (changes.length) {
+      const labels = [...new Set(changes.map((c) => fieldLabel(c.field, defs).label))];
+      ev = { kind: 'changed', text: `Changed: ${labels.slice(0, 4).join(', ')}${labels.length > 4 ? ` +${labels.length - 4} more` : ''}` };
+    } else if (hasState && !prevState) ev = { kind: 'revealed', text: 'Stats revealed' };
+    const at = r.observed_at ? String(r.observed_at) : null;
+    if (ev && at) {
+      const t = Date.parse(at.endsWith('Z') || at.includes('+') ? at : `${at}Z`);
+      if (t >= since && t <= ref + 864e5) out.set(id, { at, ...ev });
+      else out.delete(id);
+    }
+    prevId = id;
+    prevState = hasState;
+  }
+  return out;
 }
 
 export function getCatalog(): Catalog {

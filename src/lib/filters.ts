@@ -152,6 +152,7 @@ export const STATUSES: { key: string; label: string; test: (i: ItemSummary) => b
   { key: 'hidden', label: 'Stats hidden (datamined)', test: (i) => i.status === 'stats_hidden' },
   { key: 'confirmed', label: 'Seen dropping', test: (i) => i.confirmed },
   { key: 'unconfirmed', label: 'Not seen dropping yet', test: (i) => !i.confirmed },
+  { key: 'recent', label: 'Changed in the last 7 days', test: (i) => !!i.recent },
 ];
 
 export const ORIGINS: { key: string; label: string }[] = [

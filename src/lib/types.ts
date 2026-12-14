@@ -38,6 +38,8 @@ export interface ItemSummary {
   conditional: boolean;
   revisionCount: number;
   lastChanged: string | null;
+  /** Latest change if it falls within RECENT_DAYS of the data build, else null. */
+  recent: RecentChange | null;
   firstSeenBuild: string | null;
   description: string | null;
   stats: Record<string, number>;
@@ -59,6 +61,13 @@ export interface Facets {
   bosses: { key: string; raid: RaidKey; name: string; order: number }[];
   stats: StatDef[];
   meta: Record<string, string>;
+}
+
+export interface RecentChange {
+  at: string;
+  kind: 'changed' | 'revealed' | 'added';
+  /** Human summary, e.g. "Stats revealed" or "Changed: Defense, Parry". */
+  text: string;
 }
 
 export interface Catalog {

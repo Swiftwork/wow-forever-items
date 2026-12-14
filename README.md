@@ -86,6 +86,7 @@ server's database is not touched. The sync step:
 
 | Option | Effect |
 | --- | --- |
+| `--local` | No network: snapshot the game client's hotfix cache and rebuild from cached web and wago data (what the daily task runs, about 30 seconds) |
 | `--skip-history` | Skip the wago.tools history step (about 15 minutes once the cache is filled) |
 | `--skip-scrape` | Reuse the saved loot lists (they are refreshed at most every 12 hours anyway) |
 | `--no-sync` | Build `data/items.db` only |
@@ -100,8 +101,9 @@ server's database is not touched. The sync step:
 pnpm task:register -SyncDir \\tower\appdata\wow-forever-items -Time 06:00
 ```
 
-This saves `SYNC_DIR` and `SYNC_BACKUP_DAYS` to `.env` and creates a Windows task that runs the update every day at the
-given time. If you give a mapped drive letter, it uses the drive's `\\server\share` path instead. The task:
+This saves `SYNC_DIR` and `SYNC_BACKUP_DAYS` to `.env` and creates a Windows task that runs `pnpm update-db --local` every
+day at the given time: it reads your client's hotfix cache, rebuilds and syncs, without calling wago.tools or any web
+source. Add `-Full` to make the daily run a full update instead. If you give a mapped drive letter, it uses the drive's `\\server\share` path instead. The task:
 
 - Runs as you, only while you are logged in, so it can reach the share without storing your password.
 - Runs at the next chance if the PC was off at that time.
@@ -110,8 +112,9 @@ given time. If you give a mapped drive letter, it uses the drive's `\\server\sha
 
 Add `-RunNow` to start a run straight away. `pnpm task:remove` deletes the task.
 
-The task picks up new hotfixes from wago.tools every day. Hotfixes from your own client only arrive after you log in to
-the game.
+Hotfixes only reach the client's cache after you log in to the game, so the daily run picks up whatever the client has
+seen since. After a client patch (the log warns when the client build is newer than the cached tables), or to refresh
+loot sources and the wago.tools history, run a full `pnpm update-db` by hand.
 
 ### The container
 

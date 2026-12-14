@@ -1,6 +1,7 @@
 // Datamine step 1: shipped DB2 tables per build (wago CSV, cached) + a snapshot of the local hotfix cache.
 //   node datamine/extract.ts            all Forever builds + Classic baseline + local DBCache snapshot
 //   node datamine/extract.ts --latest   only the latest Forever build (+ Classic + DBCache)
+//   node datamine/extract.ts --local    no network: only snapshot the local DBCache (shipped tables come from the cache)
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -64,13 +65,23 @@ async function snapshotDbCache() {
   console.log('DBCache snapshot', name);
 }
 
-const forever = await getBuilds(FOREVER_PRODUCT, { refresh: true });
-const latest = forever.at(-1)!;
-const targets = args.has('--latest') ? [latest] : forever;
-for (const b of targets) await fetchBuild(b.version, ITEM_TABLES);
-await fetchBuild(latest.version, LATEST_TABLES);
+if (args.has('--local')) {
+  // Daily mode: the shipped tables only change with a client patch, so reuse what is cached and read the client.
+  const latest = (await getBuilds(FOREVER_PRODUCT)).at(-1);
+  const cache = await readDbCache(DBCACHE_FILE);
+  const client = `1.60.1.${cache.build}`;
+  if (latest && client !== latest.version) {
+    console.warn(`! The client is on build ${client} but the cached tables are for ${latest.version}. Run a full \`pnpm update-db\` to fetch the new build.`);
+  }
+} else {
+  const forever = await getBuilds(FOREVER_PRODUCT, { refresh: true });
+  const latest = forever.at(-1)!;
+  const targets = args.has('--latest') ? [latest] : forever;
+  for (const b of targets) await fetchBuild(b.version, ITEM_TABLES);
+  await fetchBuild(latest.version, LATEST_TABLES);
 
-const classic = (await getBuilds(CLASSIC_PRODUCT)).at(-1)!;
-await fetchBuild(classic.version, CLASSIC_TABLES);
+  const classic = (await getBuilds(CLASSIC_PRODUCT)).at(-1)!;
+  await fetchBuild(classic.version, CLASSIC_TABLES);
+}
 
 await snapshotDbCache();

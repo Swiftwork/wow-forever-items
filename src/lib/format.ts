@@ -93,6 +93,16 @@ export const SITE_NAMES: Record<string, string> = {
   method: 'Method', warcraftmaps: 'Warcraftmaps', timesaver: 'Timesaver', rankedboost: 'RankedBoost', coachcarry: 'CoachCarry', wowhead: 'Wowhead', client: 'Game client',
 };
 
+/** "today", "yesterday" or "N days ago" for a revision timestamp (stored as UTC without a zone). */
+export function daysAgo(iso: string, now = Date.now()) {
+  const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  if (Number.isNaN(t)) return iso;
+  // Calendar days in the viewer's time zone: something from yesterday evening is "yesterday", not "today".
+  const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  const days = Math.max(0, Math.round((day(now) - day(t)) / 864e5));
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 export function fmtDate(iso: string | null) {
   if (!iso) return '';
   const d = new Date(iso);

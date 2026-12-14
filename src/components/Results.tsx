@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js';
 import type { Filters, Group } from '../lib/filters';
 import { KINDS } from '../lib/filters';
-import { fmtDate, iconUrl, orderedStats, qualityColor, slotLabel, statChip } from '../lib/format';
+import { daysAgo, fmtDate, iconUrl, orderedStats, qualityColor, slotLabel, statChip } from '../lib/format';
 import type { Facets, ItemSummary } from '../lib/types';
 import ItemTooltip from './ItemTooltip';
 
@@ -32,6 +32,23 @@ export function ItemLink(props: { item: ItemSummary; onHover?: ResultsProps['onH
       <img class="icon" src={iconUrl(props.item.icon, 'small')} alt="" loading="lazy" width="18" height="18" />
       {props.item.name}
     </a>
+  );
+}
+
+/** Dot after an item name when its latest change is recent; hover or focus shows what changed and when. */
+export function RecentDot(props: { item: ItemSummary }) {
+  return (
+    <Show when={props.item.recent}>
+      {(r) => (
+        <span
+          class="recent-dot"
+          tabindex="0"
+          role="img"
+          aria-label={`${r().text}, ${daysAgo(r().at)}`}
+          data-tip={`${r().text} · ${daysAgo(r().at)}`}
+        />
+      )}
+    </Show>
   );
 }
 
@@ -91,7 +108,10 @@ function Table(props: { items: ItemSummary[] } & Omit<ResultsProps, 'groups'>) {
           {(i) => (
             <tr>
               <td>
-                <ItemLink item={i} onHover={props.onHover} />
+                <span class="item-name">
+                  <ItemLink item={i} onHover={props.onHover} />
+                  <RecentDot item={i} />
+                </span>
               </td>
               <td class="num">{i.ilvl ?? '?'}</td>
               <td class="dim">{slotLabel(i)}</td>
@@ -144,6 +164,7 @@ function Cards(props: { items: ItemSummary[] } & Omit<ResultsProps, 'groups'>) {
             <ItemTooltip item={i} defs={props.facets.stats} compact />
             <div class="card-foot">
               <span class="dim">{sourceLabel(i, props.facets)}</span>
+              <RecentDot item={i} />
               <Badges item={i} />
             </div>
           </a>
