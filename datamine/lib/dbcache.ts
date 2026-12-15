@@ -1,7 +1,7 @@
 // DBCache.bin (XFTH) reader. Entry layouts follow wowdev/DBCD (HTFXReader / HTFXStructs).
 import fs from 'node:fs/promises';
 import type { Row } from './csv.ts';
-import { defForBuild, loadDbd, type DefField } from './dbd.ts';
+import { loadDef, type DefField } from './dbd.ts';
 import { loadTableHashes, tableHash } from './jenkins.ts';
 
 const XFTH = 0x48544658;
@@ -109,7 +109,7 @@ export async function tableHotfixes(cache: DbCache, table: string, build: string
   const h = tableHash(table);
   const own = cache.entries.filter((e) => e.tableHash === h);
   if (!own.length) return [];
-  const def = defForBuild(await loadDbd(table), build);
+  const def = await loadDef(table, build);
   return own
     .sort((a, b) => a.pushId - b.pushId)
     .map((e) => ({

@@ -15,11 +15,12 @@ export const CURRENT_TABLES = [
   'Spell', 'SpellName', 'SpellEffect', 'SpellAuraOptions', 'SpellDuration', 'SpellMisc', 'DungeonEncounter',
 ];
 
-export async function loadCurrent(): Promise<Current> {
-  const { latest } = await builds();
+/** The latest build's view, or an earlier build's when given (with that build's newest snapshot). */
+export async function loadCurrent(version?: string): Promise<Current> {
+  const build = version ?? (await builds()).latest.version;
   const snaps = await hotfixSnapshots();
-  const snapshot = snaps.filter((s) => s.build === latest.version).at(-1) ?? snaps.at(-1);
+  const snapshot = snaps.filter((s) => s.build === build).at(-1) ?? snaps.at(-1);
   const t: Record<string, Map<number, Row>> = {};
-  for (const name of CURRENT_TABLES) t[name] = await tableAt(name, latest.version, snapshot);
-  return { build: latest.version, snapshot, t, budget: await budgetTables(latest.version, snapshot) };
+  for (const name of CURRENT_TABLES) t[name] = await tableAt(name, build, snapshot);
+  return { build, snapshot, t, budget: await budgetTables(build, snapshot) };
 }

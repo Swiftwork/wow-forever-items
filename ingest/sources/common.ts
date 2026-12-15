@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { get } from '../../datamine/lib/net.ts';
 import { WEB_CACHE } from '../../datamine/lib/paths.ts';
 
 export type RaidKey = 'hyjal' | 'barrow' | 'onyxia';
@@ -35,7 +36,7 @@ export async function cachedGet(site: string, key: string, url: string, maxAgeHo
   if (st && Date.now() - st.mtimeMs < maxAgeHours * 3600_000) return fs.readFile(file, 'utf8');
   if (maxAgeHours === Infinity) throw new Error(`${url}: not cached (offline)`);
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/json' } });
+    const res = await get(url, { 'user-agent': UA, accept: 'text/html,application/json' });
     if (res.ok) {
       const text = await res.text();
       await fs.mkdir(path.dirname(file), { recursive: true });

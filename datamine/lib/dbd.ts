@@ -2,6 +2,7 @@
 // Spec: https://github.com/wowdev/WoWDBDefs/blob/master/README.md
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { get, OFFLINE } from './net.ts';
 import { DBD_CACHE } from './paths.ts';
 
 export type BaseType = 'int' | 'float' | 'string' | 'locstring';
@@ -38,7 +39,7 @@ export async function loadDbd(table: string, { refresh = false } = {}): Promise<
   let text: string | undefined;
   if (!refresh) text = await fs.readFile(file, 'utf8').catch(() => undefined);
   if (!text) {
-    const res = await fetch(`${DBD_URL}/${table}.dbd`);
+    const res = await get(`${DBD_URL}/${table}.dbd`);
     if (!res.ok) throw new Error(`DBD ${table}: HTTP ${res.status}`);
     text = await res.text();
     await fs.mkdir(DBD_CACHE, { recursive: true });
@@ -115,6 +116,19 @@ export function defForBuild(dbd: Dbd, build: string): BuildDef {
   );
   if (!hit) throw new Error(`${dbd.table}: no definition for build ${build}`);
   return hit;
+}
+
+const refreshed = new Set<string>();
+
+/** The table's layout for a build. A cached definition that predates the build is fetched again (once per run). */
+export async function loadDef(table: string, build: string): Promise<BuildDef> {
+  try {
+    return defForBuild(await loadDbd(table), build);
+  } catch (e) {
+    if (OFFLINE || refreshed.has(table)) throw e;
+    refreshed.add(table);
+    return defForBuild(await loadDbd(table, { refresh: true }), build);
+  }
 }
 
 /** Expanded CSV-style column names for a def, in file order (arrays → Name_0..n). */

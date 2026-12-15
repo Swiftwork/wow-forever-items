@@ -36,13 +36,15 @@ describe('pure helpers', () => {
   });
 });
 
-const hasData = fs.existsSync(`${DATA}/hotfixes`) && fs.readdirSync(`${DATA}/hotfixes`).length > 0;
+// The expected values are in-game tooltips from this build; later patches rebalance the same items.
+const BUILD = '1.60.1.71346';
+const hasData = fs.existsSync(`${DATA}/hotfixes`) && fs.readdirSync(`${DATA}/hotfixes`).some((f) => f.startsWith(`${BUILD.split('.').pop()}-`));
 
 describe.skipIf(!hasData)('against the datamined client', async () => {
   const { loadCurrent } = await import('./current.ts');
   const { effectIndex } = await import('./data.ts');
   const { foreverState } = await import('./stats.ts');
-  const cur = await loadCurrent();
+  const cur = await loadCurrent(BUILD);
   const fx = effectIndex(cur.t.ItemXItemEffect, cur.t.ItemEffect);
   const state = (id: number) => foreverState(cur.t.ItemSparse.get(id)!, cur.t.Item.get(id), fx.get(id) ?? [], cur.budget);
 

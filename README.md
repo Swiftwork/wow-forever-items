@@ -86,7 +86,7 @@ server's database is not touched. The sync step:
 
 | Option | Effect |
 | --- | --- |
-| `--local` | No network: snapshot the game client's hotfix cache and rebuild from cached web and wago data (what the daily task runs, about 30 seconds) |
+| `--local` | No network: snapshot the game client's hotfix cache and rebuild from cached web and wago data (what the daily task runs, about 30 seconds). After a client patch, new hotfixes wait until a full update has fetched the new build |
 | `--skip-history` | Skip the wago.tools history step (about 15 minutes once the cache is filled) |
 | `--skip-scrape` | Reuse the saved loot lists (they are refreshed at most every 12 hours anyway) |
 | `--no-sync` | Build `data/items.db` only |

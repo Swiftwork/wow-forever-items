@@ -1,7 +1,7 @@
 // An item's history: Classic original → each Forever build's shipped data → every hotfix push
 // wago.tools logged → local DBCache snapshots. Consecutive identical states collapse into one.
 import type { Row } from '../datamine/lib/csv.ts';
-import { defForBuild, loadDbd } from '../datamine/lib/dbd.ts';
+import { loadDef } from '../datamine/lib/dbd.ts';
 import type { WagoHotfix } from '../datamine/lib/wago-hotfixes.ts';
 import { diffStates, type FieldChange, type ItemState } from './stats.ts';
 
@@ -23,7 +23,7 @@ export interface Revision extends RevisionEvent {
 
 /** wago hotfix rows are positional arrays in DBD order ({value,Count} for arrays). */
 export async function wagoRowToRow(table: string, build: string, data: unknown[]): Promise<Row> {
-  const def = defForBuild(await loadDbd(table), build);
+  const def = await loadDef(table, build);
   const row: Row = {};
   let i = 0;
   for (const f of def.fields) {

@@ -3,6 +3,7 @@
 // in every 7xxxx build (and "<id> 6" the 6xxxx ones); results are filtered to the exact record.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { get } from './net.ts';
 import { DATA } from './paths.ts';
 
 export interface WagoHotfix {
@@ -25,7 +26,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function page(search: string, n: number) {
   const url = `https://wago.tools/hotfixes?product=wowf&search=${encodeURIComponent(search)}&page=${n}`;
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: { 'user-agent': 'wow-forever-raid-items datamine (personal project)' } });
+    const res = await get(url, { 'user-agent': 'wow-forever-raid-items datamine (personal project)' });
     if (res.ok) {
       const html = await res.text();
       const m = /data-page="([^"]+)"/.exec(html);

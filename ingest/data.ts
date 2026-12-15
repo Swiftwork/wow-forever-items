@@ -18,7 +18,12 @@ export interface HotfixSnapshot {
 export async function hotfixSnapshots(): Promise<HotfixSnapshot[]> {
   const files = (await fs.readdir(HOTFIX_DIR).catch(() => [] as string[])).filter((f) => f.endsWith('.json')).sort();
   const out: HotfixSnapshot[] = [];
-  for (const f of files) out.push({ file: f, ...JSON.parse(await fs.readFile(path.join(HOTFIX_DIR, f), 'utf8')) });
+  // A client newer than the fetched tables has nothing to apply its hotfixes to until a full update.
+  const fetched = new Set((await getBuilds(FOREVER_PRODUCT)).map((b) => b.version));
+  for (const f of files) {
+    if (!fetched.has(`1.60.1.${f.split('-')[0]}`)) continue;
+    out.push({ file: f, ...JSON.parse(await fs.readFile(path.join(HOTFIX_DIR, f), 'utf8')) });
+  }
   return out.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
 }
 

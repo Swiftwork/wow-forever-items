@@ -1,6 +1,7 @@
 // DB2 table hashes, from the WoWDBDefs manifest (cached).
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { get } from './net.ts';
 import { DBD_CACHE } from './paths.ts';
 
 let manifest: Map<string, number> | undefined;
@@ -11,7 +12,7 @@ export async function loadTableHashes(): Promise<void> {
   const file = path.join(DBD_CACHE, 'manifest.json');
   let text = await fs.readFile(file, 'utf8').catch(() => undefined);
   if (!text) {
-    const res = await fetch('https://raw.githubusercontent.com/wowdev/WoWDBDefs/master/manifest.json');
+    const res = await get('https://raw.githubusercontent.com/wowdev/WoWDBDefs/master/manifest.json');
     if (!res.ok) throw new Error(`manifest: HTTP ${res.status}`);
     text = await res.text();
     await fs.mkdir(DBD_CACHE, { recursive: true });

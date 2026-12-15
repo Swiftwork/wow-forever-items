@@ -2,7 +2,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { csvToObjects, type Row } from './csv.ts';
-import { defForBuild, loadDbd } from './dbd.ts';
+import { loadDef } from './dbd.ts';
+import { get } from './net.ts';
 import { DATA, RAW } from './paths.ts';
 
 export interface WagoBuild {
@@ -21,7 +22,7 @@ export async function getBuilds(product: string, { refresh = false } = {}): Prom
   let all: Record<string, WagoBuild[]> | undefined;
   if (!refresh) all = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null')) ?? undefined;
   if (!all) {
-    const res = await fetch('https://wago.tools/api/builds', { headers: UA });
+    const res = await get('https://wago.tools/api/builds', UA);
     if (!res.ok) throw new Error(`wago builds: HTTP ${res.status}`);
     all = (await res.json()) as Record<string, WagoBuild[]>;
     await fs.mkdir(DATA, { recursive: true });
@@ -32,7 +33,7 @@ export async function getBuilds(product: string, { refresh = false } = {}): Prom
 
 async function fetchWithRetry(url: string): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: UA });
+    const res = await get(url, UA);
     if (res.ok || res.status === 404 || res.status === 400 || attempt >= 4) return res;
     await sleep(1500 * 2 ** attempt);
   }
@@ -73,7 +74,7 @@ export async function getTable(table: string, build: string): Promise<Row[] | nu
   const unnamed = header.filter((h) => UNNAMED.test(h) && h.startsWith(`Field_${buildTag}_`));
   if (!unnamed.length) return rows;
 
-  const def = defForBuild(await loadDbd(table), build);
+  const def = await loadDef(table, build);
   const fileFields = def.fields.filter((f) => f.isInline);
   const fileFieldsNoId = fileFields.filter((f) => !f.isId);
   const rename = new Map<string, string>();
