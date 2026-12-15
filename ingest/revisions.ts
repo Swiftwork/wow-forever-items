@@ -40,21 +40,25 @@ export async function wagoRowToRow(table: string, build: string, data: unknown[]
   return row;
 }
 
-/** Group wago entries by push (one per locale/region) and keep the earliest sighting. */
+/**
+ * One entry per push and client build, dated by when its data was first seen. wago logs a push once per
+ * locale and again for every build it is re-sent to, and a push can start out without data (hidden) and
+ * carry it, or different values, in a later build: those are separate events, not the push's first date.
+ */
 export function wagoPushes(entries: WagoHotfix[], table: string): WagoHotfix[] {
-  const groups = new Map<number, WagoHotfix[]>();
+  const groups = new Map<string, WagoHotfix[]>();
   for (const e of entries) {
-    if (e.table_name !== table) continue;
-    groups.set(e.push_id, [...(groups.get(e.push_id) ?? []), e]);
+    if (e.table_name !== table || e.status !== 1 || !e.data) continue;
+    const key = `${e.push_id}|${e.build}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
   }
   const out: WagoHotfix[] = [];
   for (const list of groups.values()) {
-    const first = list.reduce((a, b) => (b.created_at < a.created_at ? b : a));
-    // prefer a valid enUS copy for its English strings; the push is dated by its first sighting
-    const pick = list.find((e) => e.locale === 'enUS' && e.data) ?? list.find((e) => e.data) ?? first;
-    out.push({ ...pick, created_at: first.created_at });
+    const byDate = list.sort((x, y) => x.created_at.localeCompare(y.created_at));
+    // prefer an enUS copy for its English strings
+    out.push({ ...(byDate.find((e) => e.locale === 'enUS') ?? byDate[0]), created_at: byDate[0].created_at });
   }
-  return out.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return out.sort((x, y) => x.created_at.localeCompare(y.created_at) || x.build - y.build || x.push_id - y.push_id);
 }
 
 const hasStats = (s: ItemState | null) => !!s;
