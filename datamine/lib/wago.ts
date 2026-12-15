@@ -31,6 +31,15 @@ export async function getBuilds(product: string, { refresh = false } = {}): Prom
   return [...(all[product] ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
+/**
+ * Full version for a bare build number (all the client's hotfix cache and wago's hotfix log give).
+ * A build wago has not listed yet is assumed to share the newest listed version's prefix.
+ */
+export function fullVersion(builds: Pick<WagoBuild, 'version'>[], build: number | string): string {
+  const hit = builds.find((b) => b.version.endsWith(`.${build}`));
+  return hit?.version ?? `${builds.at(-1)?.version.replace(/\.\d+$/, '') ?? '1.60.1'}.${build}`;
+}
+
 async function fetchWithRetry(url: string): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const res = await get(url, UA);

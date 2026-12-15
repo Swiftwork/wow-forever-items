@@ -86,11 +86,11 @@ server's database is not touched. The sync step:
 
 | Option | Effect |
 | --- | --- |
-| `--local` | No network: snapshot the game client's hotfix cache and rebuild from cached web and wago data (what the daily task runs, about 30 seconds). After a client patch, new hotfixes wait until a full update has fetched the new build |
+| `--local` | No network: snapshot the game client's hotfix cache and rebuild from cached web and wago data (what the daily task runs, about 30 seconds). After a client patch, new hotfixes wait until a full update has fetched the new build. If the update runs before you have logged in to the patched game, it stays on the previous build |
 | `--skip-history` | Skip the wago.tools history step (about 15 minutes once the cache is filled) |
 | `--skip-scrape` | Reuse the saved loot lists (they are refreshed at most every 12 hours anyway) |
 | `--no-sync` | Build `data/items.db` only |
-| `--force-sync` | Copy even if the share already has the same database |
+| `--force-sync` | Copy even if the share already has the same database, or if more than 5% of the items would lose their stats (normally refused) |
 
 `pnpm sync` pushes the current `data/items.db` without rebuilding. To roll back, copy a file from `backups/` over
 `items.db`.

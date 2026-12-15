@@ -1,7 +1,7 @@
 // Copies data/items.db to the server's share (e.g. a mapped network drive) without the running
 // container ever seeing a half-written file: copy to items.db.new, check it, then rename over items.db.
 //   node ingest/sync.ts [targetDir]      (or set SYNC_DIR in .env)
-//   --force   copy even if the server already has this exact database
+//   --force   copy even if the server already has this exact database, or many items lost their stats
 // The database it replaces is kept in <share>/backups for SYNC_BACKUP_DAYS days (default 7; 0 = forever).
 // Nothing is copied when the data is unchanged (the build timestamp alone does not count).
 import crypto from 'node:crypto';
@@ -60,6 +60,17 @@ function contentHash(file: string): string {
   }
 }
 
+/** Items whose stats are known. */
+function knownItems(file: string): Set<number> {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return new Set((db.prepare("SELECT id FROM items WHERE status = 'stats_known'").all() as { id: number }[]).map((r) => r.id));
+  } finally {
+    db.close();
+  }
+}
+const MAX_LOST_SHARE = 0.05;
+
 const src = path.resolve(DB_FILE);
 if (!fs.existsSync(src)) {
   console.error(`${src} does not exist. Run pnpm ingest first.`);
@@ -80,6 +91,27 @@ if (!force && fs.existsSync(target)) {
   if (same) {
     console.log(`Server already has this data (${info.items} items). Nothing to do.`);
     process.exit(0);
+  }
+}
+
+// A broken build usually shows up as items losing their stats. Patches do not do that to many at once.
+if (!force && fs.existsSync(target)) {
+  let before: Set<number> | null = null;
+  try {
+    before = knownItems(target);
+  } catch {
+    // unreadable server copy: replace it
+  }
+  if (before) {
+    const now = knownItems(src);
+    const lost = [...before].filter((id) => !now.has(id));
+    if (lost.length > MAX_LOST_SHARE * before.size) {
+      console.error(
+        `Not synced: ${lost.length} of the ${before.size} items with known stats on the server have none in the new database (e.g. ${lost.slice(0, 5).join(', ')}). ` +
+          'The server is untouched. If this is right, sync with --force (update-db: --force-sync).',
+      );
+      process.exit(1);
+    }
   }
 }
 

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Row } from '../datamine/lib/csv.ts';
 import { DATA, DB_FILE, ROOT } from '../datamine/lib/paths.ts';
-import { getTable } from '../datamine/lib/wago.ts';
+import { fullVersion, getTable } from '../datamine/lib/wago.ts';
 import type { WagoHotfix } from '../datamine/lib/wago-hotfixes.ts';
 import { BOSSES, RAIDS } from './bosses.ts';
 import { classKey, usableClasses } from './classes.ts';
@@ -132,7 +132,7 @@ for (const id of ids) {
   if (entries.length) wagoItems++;
   for (const h of wagoPushes(entries, 'ItemSparse')) {
     if (h.status !== 1 || !h.data) continue;
-    const version = `1.60.1.${h.build}`;
+    const version = fullVersion(forever, h.build);
     const known = forever.some((b) => b.version === version) ? version : nearestBuild(h.build);
     let row: Row;
     try {

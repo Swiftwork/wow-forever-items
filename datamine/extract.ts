@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readDbCache, tableHotfixes } from './lib/dbcache.ts';
 import { CLASSIC_PRODUCT, DATA, DBCACHE_FILE, FOREVER_PRODUCT, HOTFIX_DIR } from './lib/paths.ts';
-import { getBuilds, getTable } from './lib/wago.ts';
+import { fullVersion, getBuilds, getTable } from './lib/wago.ts';
 
 /** Tables whose values can change an item's computed tooltip: fetched for every build. */
 export const ITEM_TABLES = [
@@ -62,13 +62,14 @@ async function snapshotDbCache() {
 async function decodeSnapshots(): Promise<number> {
   await fs.mkdir(HOTFIX_DIR, { recursive: true });
   const done = new Set(await fs.readdir(HOTFIX_DIR));
+  const builds = await getBuilds(FOREVER_PRODUCT);
   let waiting = 0;
   for (const f of (await fs.readdir(BIN_DIR)).filter((x) => x.endsWith('.bin')).sort()) {
     const name = f.slice(0, -'.bin'.length);
     if (done.has(`${name}.json`)) continue;
     const m = /^(\d+)-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z-([0-9a-f]+)$/.exec(name);
     if (!m) continue;
-    const build = `1.60.1.${m[1]}`;
+    const build = fullVersion(builds, m[1]);
     const tables: Record<string, unknown> = {};
     try {
       const cache = await readDbCache(path.join(BIN_DIR, f));
@@ -89,11 +90,10 @@ async function decodeSnapshots(): Promise<number> {
 
 if (args.has('--local')) {
   // Daily mode: the shipped tables only change with a client patch, so reuse what is cached and read the client.
-  const latest = (await getBuilds(FOREVER_PRODUCT)).at(-1);
-  const cache = await readDbCache(DBCACHE_FILE);
-  const client = `1.60.1.${cache.build}`;
-  if (latest && client !== latest.version) {
-    console.warn(`! The client is on build ${client} but the cached tables are for ${latest.version}. Run a full \`pnpm update-db\` to fetch the new build.`);
+  const builds = await getBuilds(FOREVER_PRODUCT);
+  const client = fullVersion(builds, (await readDbCache(DBCACHE_FILE)).build);
+  if (!builds.some((b) => b.version === client)) {
+    console.warn(`! The client is on build ${client} but the cached tables only go up to ${builds.at(-1)?.version}. Run a full \`pnpm update-db\` to fetch the new build.`);
   }
 } else {
   const forever = await getBuilds(FOREVER_PRODUCT, { refresh: true });
