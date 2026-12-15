@@ -32,6 +32,9 @@ export interface Filters {
 export type GroupKey =
   | '' | 'raid' | 'boss' | 'kind' | 'slot' | 'armor' | 'weapon' | 'type' | 'quality' | 'ilvl' | 'set' | 'primary' | 'status' | 'origin';
 
+/** Items whose latest change is within this many days of today get the "recently changed" dot. */
+export const RECENT_DAYS = 5;
+
 export const GROUPS: { key: GroupKey; label: string }[] = [
   { key: '', label: 'None' },
   { key: 'raid', label: 'Raid' },
@@ -152,7 +155,7 @@ export const STATUSES: { key: string; label: string; test: (i: ItemSummary) => b
   { key: 'hidden', label: 'Stats hidden (datamined)', test: (i) => i.status === 'stats_hidden' },
   { key: 'confirmed', label: 'Seen dropping', test: (i) => i.confirmed },
   { key: 'unconfirmed', label: 'Not seen dropping yet', test: (i) => !i.confirmed },
-  { key: 'recent', label: 'Changed in the last 7 days', test: (i) => !!i.recent },
+  { key: 'recent', label: `Changed in the last ${RECENT_DAYS} days`, test: (i) => !!i.recent },
 ];
 
 export const ORIGINS: { key: string; label: string }[] = [

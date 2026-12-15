@@ -6,11 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { env } from 'virtual:solid-env/server';
+import { RECENT_DAYS } from '../lib/filters';
 import { fieldLabel } from '../lib/format';
 import type { Catalog, FieldChange, ItemDetail, ItemSummary, RecentChange, Revision, SourceRow, StatDef } from '../lib/types';
-
-/** Items whose latest change is within this many days of today get the "recently changed" dot. */
-export const RECENT_DAYS = 7;
 
 const dbPath = () => path.resolve(env.DB_PATH);
 const today = () => Math.floor(Date.now() / 864e5);

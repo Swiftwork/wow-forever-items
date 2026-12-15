@@ -29,6 +29,7 @@ describe('recentChanges', () => {
       [3, 2, '2026-12-13T00:00:00', true, []],
       [4, 0, '2026-12-13T21:11:43', false, []], // new item, still hidden
       [5, 0, '2026-12-01T00:00:00', true, []], // added 13 days before: not recent
+      [6, 0, '2026-12-08T07:00:00', true, []], // 6 days before: just outside the window
     ]),
     asOf,
     defs,
@@ -40,9 +41,10 @@ describe('recentChanges', () => {
     expect(r.get(4)).toMatchObject({ kind: 'added', text: 'New in the client (stats hidden)' });
   });
 
-  it('ignores unchanged re-sends and anything older than 7 days', () => {
+  it('ignores unchanged re-sends and anything older than 5 days', () => {
     expect(r.has(3)).toBe(false);
     expect(r.has(5)).toBe(false);
+    expect(r.has(6)).toBe(false);
   });
 
   it('formats days ago', () => {
